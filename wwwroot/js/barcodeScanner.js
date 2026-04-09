@@ -105,21 +105,34 @@ window.barcodeScanner = (() => {
         const allFormats = Object.values(ZXing.BarcodeFormat).filter(v => typeof v === 'number');
         hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, allFormats);
 
-        zxingReader = new ZXing.BrowserMultiFormatReader(hints, 200);
+        zxingReader = new ZXing.BrowserMultiFormatReader(hints);
+
+        // Persistent offscreen canvas — reused every frame for performance
+        const offscreen = document.createElement('canvas');
+        let offCtx = null;
 
         const loop = () => {
             if (!scanning) return;
             try {
                 if (video.readyState >= 2 && video.videoWidth > 0) {
-                    const result = zxingReader.decode(video);
+                    // Resize offscreen canvas if video dimensions changed
+                    if (offscreen.width !== video.videoWidth || offscreen.height !== video.videoHeight) {
+                        offscreen.width  = video.videoWidth;
+                        offscreen.height = video.videoHeight;
+                        offCtx = offscreen.getContext('2d');
+                    }
+                    // Capture current frame
+                    offCtx.drawImage(video, 0, 0);
+                    // Decode from canvas (reliable path)
+                    const lum    = new ZXing.HTMLCanvasElementLuminanceSource(offscreen);
+                    const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(lum));
+                    const result = zxingReader.decodeBitmap(bitmap);
                     if (result) {
                         const fmtVal = result.getBarcodeFormat();
-                        const fmt    = ZXing.BarcodeFormat[fmtVal] || 'Unknown';
-                        reportResult(result.getText(), fmt);
+                        reportResult(result.getText(), ZXing.BarcodeFormat[fmtVal] || 'Unknown');
                     }
                 }
             } catch (e) {
-                // NotFoundException (minified class name is 'N') = no barcode in frame, normal
                 const isNotFound = e instanceof ZXing.NotFoundException
                     || (typeof e.getKind === 'function' && e.getKind() === 'NotFoundException');
                 if (!isNotFound) {
@@ -138,7 +151,8 @@ window.barcodeScanner = (() => {
         if (text === lastScanText && (now - lastScanTime) < deduplicateMs) return;
         lastScanText = text;
         lastScanTime = now;
-        dotNetRef.invokeMethodAsync('OnBarcodeDetected', text, String(format));
+        dotNetRef.invokeMethodAsync('OnBarcodeDetected', text, String(format))
+            .catch(err => console.warn('[Scanner] invokeMethodAsync error:', err));
     }
 
     function videoReady(video) {
