@@ -1,0 +1,261 @@
+@page "/barcode-scanner"
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>Barcode Scanner</PageTitle>
+
+<div class="scanner-wrapper">
+    <div class="scanner-header">
+        <h1>📷 Barcode Scanner</h1>
+        <p class="subtitle">Scan QR codes and barcodes using your camera</p>
+    </div>
+
+    <div class="scanner-container">
+        <!-- Camera preview -->
+        <div class="video-container @(IsScanning ? "active" : "")">
+            <video id="scanner-video" playsinline autoplay></video>
+            <div class="scan-overlay">
+                <div class="scan-frame">
+                    <div class="corner top-left"></div>
+                    <div class="corner top-right"></div>
+                    <div class="corner bottom-left"></div>
+                    <div class="corner bottom-right"></div>
+                    @if (IsScanning)
+                    {
+                        <div class="scan-line"></div>
+                    }
+                </div>
+            </div>
+            @if (!IsScanning && !HasPermissionError)
+            {
+                <div class="camera-placeholder">
+                    <span class="camera-icon">📷</span>
+                    <p>Camera preview will appear here</p>
+                </div>
+            }
+            @if (HasPermissionError)
+            {
+                <div class="camera-placeholder error">
+                    <span class="camera-icon">🚫</span>
+                    <p>Camera access denied</p>
+                    <small>Please allow camera access and refresh</small>
+                </div>
+            }
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            @if (!IsScanning)
+            {
+                <button class="btn btn-start" @onclick="StartScanning" disabled="@IsLoading">
+                    @if (IsLoading)
+                    {
+                        <span class="spinner"></span>
+                        <span>Initializing...</span>
+                    }
+                    else
+                    {
+                        <span>▶ Start Scanner</span>
+                    }
+                </button>
+            }
+            else
+            {
+                <button class="btn btn-stop" @onclick="StopScanning">
+                    ⏹ Stop Scanner
+                </button>
+            }
+        </div>
+
+        <!-- Status -->
+        @if (!string.IsNullOrEmpty(StatusMessage))
+        {
+            <div class="status-message @StatusClass">
+                @StatusMessage
+            </div>
+        }
+
+        <!-- Result display -->
+        @if (LastResult != null)
+        {
+            <div class="result-card">
+                <div class="result-header">
+                    <span class="result-icon">✅</span>
+                    <h3>Barcode Detected!</h3>
+                </div>
+                <div class="result-details">
+                    <div class="result-row">
+                        <span class="label">Format:</span>
+                        <span class="value badge">@LastResult.Format</span>
+                    </div>
+                    <div class="result-row">
+                        <span class="label">Content:</span>
+                        <span class="value content">@LastResult.Text</span>
+                    </div>
+                    @if (IsUrl(LastResult.Text))
+                    {
+                        <div class="result-row">
+                            <a href="@LastResult.Text" target="_blank" class="open-link">🔗 Open URL</a>
+                        </div>
+                    }
+                    <div class="result-row">
+                        <span class="label">Scanned at:</span>
+                        <span class="value time">@LastResult.Timestamp.ToString("HH:mm:ss")</span>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- Scan history -->
+        @if (ScanHistory.Count > 0)
+        {
+            <div class="history-section">
+                <div class="history-header">
+                    <h3>📋 Scan History</h3>
+                    <button class="btn-clear" @onclick="ClearHistory">Clear</button>
+                </div>
+                <div class="history-list">
+                    @foreach (var item in ScanHistory.AsEnumerable().Reverse())
+                    {
+                        <div class="history-item">
+                            <span class="history-format">@item.Format</span>
+                            <span class="history-text">@TruncateText(item.Text, 50)</span>
+                            <span class="history-time">@item.Timestamp.ToString("HH:mm:ss")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public ScannerOptions? Options { get; set; }
+    [Parameter] public EventCallback<BarcodeResult> OnScan { get; set; }
+    [Parameter] public EventCallback OnStarted { get; set; }
+    [Parameter] public EventCallback OnStopped { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
+
+    private bool IsScanning { get; set; }
+    private bool IsLoading { get; set; }
+    private bool HasPermissionError { get; set; }
+    private string? StatusMessage { get; set; }
+    private string StatusClass { get; set; } = "";
+    private BarcodeResult? LastResult { get; set; }
+    private List<BarcodeResult> ScanHistory { get; set; } = new();
+    private DotNetObjectReference<BarcodeScanner>? _dotNetRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("barcodeScanner.initialize", _dotNetRef);
+        }
+    }
+
+    private async Task StartScanning()
+    {
+        IsLoading = true;
+        HasPermissionError = false;
+        StatusMessage = "Requesting camera access...";
+        StatusClass = "info";
+        StateHasChanged();
+
+        try
+        {
+            var started = await JS.InvokeAsync<bool>("barcodeScanner.startScanning", Options);
+            if (started)
+            {
+                IsScanning = true;
+                StatusMessage = "Scanner active — point camera at a barcode";
+                StatusClass = "info";
+                await OnStarted.InvokeAsync();
+            }
+            else
+            {
+                HasPermissionError = true;
+                StatusMessage = "Could not access camera.";
+                StatusClass = "error";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error: {ex.Message}";
+            StatusClass = "error";
+            HasPermissionError = true;
+        }
+        finally
+        {
+            IsLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task StopScanning()
+    {
+        await JS.InvokeVoidAsync("barcodeScanner.stopScanning");
+        IsScanning = false;
+        StatusMessage = "Scanner stopped.";
+        StatusClass = "";
+        await OnStopped.InvokeAsync();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnBarcodeDetected(string text, string format)
+    {
+        var result = new BarcodeResult
+        {
+            Text = text,
+            Format = format,
+            Timestamp = DateTime.Now
+        };
+
+        LastResult = result;
+
+        // Add to history if not duplicate of last item
+        if (ScanHistory.Count == 0 || ScanHistory.Last().Text != text)
+        {
+            ScanHistory.Add(result);
+            if (ScanHistory.Count > 20)
+                ScanHistory.RemoveAt(0);
+        }
+
+        StatusMessage = $"✅ Barcode detected: {format}";
+        StatusClass = "success";
+        await OnScan.InvokeAsync(result);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public async Task OnScanError(string error)
+    {
+        StatusMessage = $"Error: {error}";
+        StatusClass = "error";
+        await OnError.InvokeAsync(error);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ClearHistory()
+    {
+        ScanHistory.Clear();
+        LastResult = null;
+        StatusMessage = null;
+    }
+
+    private static bool IsUrl(string text) =>
+        text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+        text.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    private static string TruncateText(string text, int max) =>
+        text.Length <= max ? text : text[..max] + "…";
+
+    public async ValueTask DisposeAsync()
+    {
+        if (IsScanning)
+            await JS.InvokeVoidAsync("barcodeScanner.stopScanning");
+        _dotNetRef?.Dispose();
+    }
+}

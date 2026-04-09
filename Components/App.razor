@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blazor Barcode Scanner</title>
+    <base href="/" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="barcodeScanner.css" />
+    <link rel="stylesheet" href="BarcodeScanner.styles.css" />
+</head>
+<body>
+    <Routes @rendermode="InteractiveServer" />
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+
+    <!-- ZXing core + browser readers (local copies) -->
+    <script src="js/zxing-library.min.js"></script>
+    <script src="js/zxing-browser.min.js"></script>
+
+    <!-- Custom barcode scanner JS -->
+    <script src="js/barcodeScanner.js"></script>
+
+    <script src="_framework/blazor.server.js"></script>
+</body>
+</html>

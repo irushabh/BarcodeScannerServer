@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "BarcodeScannerServer",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "C:/Users/rusha/Downloads/BarcodeScannerServer/BarcodeScannerServer/BarcodeScannerServer.csproj", "--no-build"],
+      "port": 65514
+    }
+  ]
+}

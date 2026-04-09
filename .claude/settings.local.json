@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build:*)",
+      "Bash(powershell -command \"Get-Process -Name 'BarcodeScannerServer','dotnet' -ErrorAction SilentlyContinue | Stop-Process -Force\")",
+      "mcp__Claude_Preview__preview_start"
+    ]
+  }
+}
